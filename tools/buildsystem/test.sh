@@ -21,7 +21,10 @@ MINGW*|MSYS*)
         curl -L -o ${mesa_dir}/mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/${mesa_version}/mesa3d-${mesa_version}-release-msvc.7z
         7z x ${mesa_dir}/mesa.7z -o${mesa_dir}/mesa >/dev/null
         cp ${mesa_dir}/mesa/x64/*.dll ${exe_dir}/
-        icd_json=$(find ${mesa_dir}/mesa/x64 -name "*.json" | head -n 1)
+        icd_json=$(find ${mesa_dir}/mesa/x64 -name "lvp_icd*.json" | head -n 1)
+        if [ -z "${icd_json}" ]; then
+          icd_json=$(find ${mesa_dir}/mesa/x64 -name "*_icd*.json" | head -n 1)
+        fi
         if [ -n "${icd_json}" ]; then
           cp "${icd_json}" ${exe_dir}/
           exe_dir_abs=$(cd "${exe_dir}" && pwd)
