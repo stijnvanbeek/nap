@@ -27,7 +27,8 @@ MINGW*|MSYS*)
         fi
         if [ -n "${icd_json}" ]; then
           cp "${icd_json}" ${exe_dir}/
-          exe_dir_abs=$(cd "${exe_dir}" && pwd)
+          # pwd -W returns a Windows-native path (D:/...) in git-bash; the Vulkan loader cannot read MSYS-style /d/... paths
+          exe_dir_abs=$(cd "${exe_dir}" && pwd -W)
           export VK_DRIVER_FILES="${exe_dir_abs}/$(basename "${icd_json}")"
           export VK_ICD_FILENAMES="${exe_dir_abs}/$(basename "${icd_json}")"
         fi
