@@ -8,25 +8,32 @@ if [ "$#" -lt "1" ]; then
 fi
 executable=$1
 
-# Deploy Mesa3D software OpenGL driver on Windows when no working display driver is available (CI runners)
+# Deploy Mesa3D lavapipe software Vulkan driver on Windows when no Vulkan driver is available (CI runners)
 case "$(uname -s)" in
 MINGW*|MSYS*)
   exe_dir=$(dirname "${executable}")
-  if ! [ -f "${exe_dir}/opengl32.dll" ] && command -v powershell.exe >/dev/null 2>&1; then
-    if powershell.exe -NoProfile -Command "\$real = Get-CimInstance Win32_VideoController | Where-Object { \$_.Name -and \$_.Name -notmatch 'Basic Display Adapter' }; if (\$real) { exit 1 } else { exit 0 }"; then
+  if ! [ -f "${exe_dir}/vulkan_lvp.dll" ] && command -v powershell.exe >/dev/null 2>&1; then
+    if powershell.exe -NoProfile -Command "\$k1 = (Get-Item 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -ErrorAction SilentlyContinue).Property; \$k2 = (Get-Item 'HKCU:\SOFTWARE\Khronos\Vulkan\Drivers' -ErrorAction SilentlyContinue).Property; \$j = Get-ChildItem \"\$env:SystemRoot\System32\DriverStore\FileRepository\" -Recurse -Filter '*.json' -ErrorAction SilentlyContinue; if (\$k1 -or \$k2 -or \$j) { exit 1 } else { exit 0 }"; then
       if command -v 7z >/dev/null 2>&1; then
         mesa_version=26.2.5
         mesa_dir=$(mktemp -d)
-        echo "No working display driver found, deploying Mesa3D software OpenGL driver"
+        echo "No Vulkan driver found, deploying Mesa3D lavapipe software Vulkan driver"
         curl -L -o ${mesa_dir}/mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/${mesa_version}/mesa3d-${mesa_version}-release-msvc.7z
         7z x ${mesa_dir}/mesa.7z -o${mesa_dir}/mesa >/dev/null
         cp ${mesa_dir}/mesa/x64/*.dll ${exe_dir}/
+        icd_json=$(find ${mesa_dir}/mesa/x64 -name "*.json" | head -n 1)
+        if [ -n "${icd_json}" ]; then
+          cp "${icd_json}" ${exe_dir}/
+          exe_dir_abs=$(cd "${exe_dir}" && pwd)
+          export VK_DRIVER_FILES="${exe_dir_abs}/$(basename "${icd_json}")"
+          export VK_ICD_FILENAMES="${exe_dir_abs}/$(basename "${icd_json}")"
+        fi
         rm -rf ${mesa_dir}
       else
-        echo "7z not found, cannot deploy Mesa3D software OpenGL driver"
+        echo "7z not found, cannot deploy Mesa3D software Vulkan driver"
       fi
     else
-      echo "Working display driver found, skipping Mesa3D software OpenGL deployment"
+      echo "Vulkan driver found, skipping Mesa3D software Vulkan deployment"
     fi
   fi
   ;;
