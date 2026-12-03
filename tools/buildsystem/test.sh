@@ -31,6 +31,8 @@ MINGW*|MSYS*)
           exe_dir_abs=$(cd "${exe_dir}" && pwd -W)
           export VK_DRIVER_FILES="${exe_dir_abs}/$(basename "${icd_json}")"
           export VK_ICD_FILENAMES="${exe_dir_abs}/$(basename "${icd_json}")"
+          # Make the loader print why it accepts or rejects the software ICD
+          export VK_LOADER_DEBUG=all
         fi
         rm -rf ${mesa_dir}
       else
