@@ -34,9 +34,8 @@ MINGW*|MSYS*)
           export VK_ICD_FILENAMES="${json_abs}"
           # Make the loader print why it accepts or rejects the software ICD
           export VK_LOADER_DEBUG=all
-          # CI runners run elevated and the loader ignores driver environment variables when elevated, so also register the ICD manifest
-          json_win="${json_abs//\//\\}"
-          reg add "HKCU\\SOFTWARE\\Khronos\\Vulkan\\Drivers" /v MesaLavapipe /t REG_SZ /d "${json_win}" /f
+          # CI runners run elevated and the loader ignores driver environment variables when elevated, so also register the ICD manifest in the registry
+          powershell.exe -NoProfile -Command "foreach (\$root in 'HKLM','HKCU') { New-Item -Path (\$root + ':\SOFTWARE\Khronos\Vulkan\Drivers') -Force | Out-Null; Set-ItemProperty -Path (\$root + ':\SOFTWARE\Khronos\Vulkan\Drivers') -Name 'MesaLavapipe' -Value '${json_abs}' }" || echo "Failed to register ICD manifest in registry"
         fi
         rm -rf ${mesa_dir}
       else
