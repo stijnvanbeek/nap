@@ -29,10 +29,14 @@ MINGW*|MSYS*)
           cp "${icd_json}" ${exe_dir}/
           # pwd -W returns a Windows-native path (D:/...) in git-bash; the Vulkan loader cannot read MSYS-style /d/... paths
           exe_dir_abs=$(cd "${exe_dir}" && pwd -W)
-          export VK_DRIVER_FILES="${exe_dir_abs}/$(basename "${icd_json}")"
-          export VK_ICD_FILENAMES="${exe_dir_abs}/$(basename "${icd_json}")"
+          json_abs="${exe_dir_abs}/$(basename "${icd_json}")"
+          export VK_DRIVER_FILES="${json_abs}"
+          export VK_ICD_FILENAMES="${json_abs}"
           # Make the loader print why it accepts or rejects the software ICD
           export VK_LOADER_DEBUG=all
+          # CI runners run elevated and the loader ignores driver environment variables when elevated, so also register the ICD manifest
+          json_win="${json_abs//\//\\}"
+          reg add "HKCU\\SOFTWARE\\Khronos\\Vulkan\\Drivers" /v MesaLavapipe /t REG_SZ /d "${json_win}" /f
         fi
         rm -rf ${mesa_dir}
       else
