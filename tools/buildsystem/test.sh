@@ -32,12 +32,9 @@ MINGW*|MSYS*)
           json_abs="${exe_dir_abs}/$(basename "${icd_json}")"
           export VK_DRIVER_FILES="${json_abs}"
           export VK_ICD_FILENAMES="${json_abs}"
-          # Make the loader print why it accepts or rejects the software ICD
-          export VK_LOADER_DEBUG=all
           # CI runners run elevated and the loader ignores driver environment variables when elevated, so also register the ICD manifest in the registry
           # The loader expects the registry value NAME to be the path to the ICD json and its data to be a DWORD 0
           powershell.exe -NoProfile -Command "\$p = '${json_abs}'.Replace('/','\\'); foreach (\$root in 'HKLM','HKCU') { \$k = \$root + ':\SOFTWARE\Khronos\Vulkan\Drivers'; New-Item -Path \$k -Force | Out-Null; New-ItemProperty -Path \$k -Name \$p -PropertyType DWord -Value 0 -Force | Out-Null }; Write-Host \"Registered ICD manifest: \$p\"" || echo "Failed to register ICD manifest in registry"
-          echo "Registry read-back:"; powershell.exe -NoProfile -Command "(Get-Item 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers' -ErrorAction SilentlyContinue).Property"
         fi
         rm -rf ${mesa_dir}
       else
