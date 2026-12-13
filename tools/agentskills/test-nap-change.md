@@ -1,7 +1,7 @@
 ---
 name: test-nap-change
 description: |
-  Test a change to a file that a nap app loads by running the app in a background process on the person's computer, watching its console log for errors, editing the file, iterating until the log is clean, restarting the app if it fails to initialise, then killing it and reporting. Triggers on "test the change in <file> running <app>", "run napstudio and watch the log while editing <file>", "iterate on this <file> running <app>".
+  Test a change to a file that a nap app loads by running the app in a background process on the person's computer, watching its console log for errors, editing the file, iterating until the log is clean, verifying visually with window-only screenshots, restarting the app if it fails to initialise, then killing it and reporting. Triggers on "test the change in <file> running <app>", "run napstudio and watch the log while editing <file>", "iterate on this <file> running <app>".
 ---
 
 # Test a nap change against a live app log
@@ -84,7 +84,7 @@ Apply the edit the person asked for using `device_edit` (exact string replace) o
 ## Step 4 — Reload vs restart (decide per file type)
 - **Hot-reloadable** (many nap data files are re-read, or the app watches): after editing, re-run the Step 2 bundled check and compare line count against the baseline.
 - **Not hot-reloaded** (parsed once at startup — `.chai` scripts are like this): the running instance won't see the change. Restart it — `pkill -x <app>`, relaunch per Step 1, then re-run the bundled check.
-When in doubt, restart: it's deterministic and cheap.
+When in doubt, restart: it's deterministic and cheap. Note: a shader or material hotload can leave the render stuck (black, or frozen with the process alive and burning CPU) while the log stays clean — when the visuals look dead or stop changing after a hotload, restart the app before diagnosing further.
 
 ## Step 5 — Iterate until the log is clean
 Loop Steps 3–4. Each iteration is: edit → restart if needed → ONE bundled check 5 s later (the Step 2 command). The check already proves the three things a full sign-off needs — alive, consuming CPU (drawing frames), no error lines, steady log size versus last read:
@@ -100,7 +100,31 @@ wc -l < /tmp/napstudio_test.log
 - **If the app failed to initialise / crashed** (process gone, or log ends in a fatal/init error): treat that as a failed iteration. Fix the file, then **restart the app** (kill any remnant, relaunch per Step 1) before re-checking.
 - Stop when the bundled check shows ALIVE with non-zero CPU and zero error lines. Do not add extra "confirm it's still fine" waits beyond this one check.
 
-## Step 6 — Kill the app and report
+## Step 6 — Visual check: capture the app's window, not the screen
+When the change should be judged on screen (draw code, layout, styling), capture the app's window by ID instead of the full screen: `screencapture -x -o -l<windowid> out.png` captures that one window even when other windows are in front, so there is no frontmost dance, and `-o` gives exactly the window bounds (better for pixel measurements against window geometry).
+
+Get the window ID with a small swift helper (macOS; `/usr/bin/python3` has no pyobjc/Quartz, and AppleScript window ids are NOT CGWindowIDs). Write this to `/tmp/winid.swift` (recreate it if /tmp was cleared) and run `swift /tmp/winid.swift`:
+```swift
+// Print window IDs of all on-screen windows owned by <app>
+import CoreGraphics
+let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], 0) as! [[String: Any]]
+for w in list {
+    let owner = w["kCGWindowOwnerName"] as? String ?? ""
+    if owner == "<app>", let num = w["kCGWindowNumber"] as? Int {
+        print(num, w["kCGWindowName"] as? String ?? "")
+    }
+}
+```
+```
+# Capture only the napstudio window by its ID
+WID=$(swift /tmp/winid.swift | head -1 | cut -d' ' -f1)
+screencapture -x -o -l"$WID" /tmp/app_window.png && sips -g pixelWidth -g pixelHeight /tmp/app_window.png | tail -2
+```
+Then stage the png with `device_stage_files` and view it. Note screenshots are 2x on retina displays: convert window points to pixels before cropping regions with `sips --cropOffset <y> <x>` (its argument order is y then x).
+
+When judging motion (does the render still update?), diff two captures a second apart in Python/PIL and count changed pixels: 0 changed pixels with the process alive and burning CPU means the render is frozen — restart. When measuring brightness of a region, first confirm the crop is bare backdrop, not GUI panels or widgets: panel pixels are static and make a frozen render look "steady".
+
+## Step 7 — Kill the app and report
 Kill by PID first (precise), then sweep by name in case of forked children:
 ```
 # Stop the nap app we started
@@ -122,7 +146,10 @@ Exception: when the person is iterating on the file's *visual* result (draw code
 - **Abort/orphan hazard.** A `device_bash` call that launches a GUI app can be aborted mid-execution (person hits escape, timeout, network blip). With `nohup`, the child outlives the wrapper and keeps running invisibly — its window appears on the person's desktop and its log keeps growing with no owner. Use the pid file plus `pkill -x` sweep at the start of every turn before launching anything new. Never assume a launch succeeded just because the previous turn's tool result looked normal; verify with `pgrep` at the start of the next interaction if there was any interruption.
 - **Log buffering.** Redirects can lag a second; the 5 s sleep covers it — compare line counts rather than assuming emptiness.
 - **"$! is not always the app."** The pid from `$!` can be a wrapper shell; resolve the app's real pid with `pgrep -x <app>` and store that.
+- **Frontmost captures are unreliable.** A full-screen `screencapture -x` grabs whatever window is frontmost (chat apps, git clients, music players). Use the window-ID capture from Step 6 instead of juggling `osascript frontmost`.
 - **"Clean log" ≠ "renders correctly."** Absence of errors proves the file parsed and the per-frame callback didn't throw; it doesn't prove the visual result is right. Say so in the report and invite the person to look at the window.
+- **Hotload can wedge the render, not just black it.** After a shader or material (objects.json) hotload the render can freeze entirely — process alive, CPU high, log clean, zero pixels changing. Diff two window captures a second apart to detect it; restart to fix.
+- **NAP blend modes and the alpha channel.** AlphaBlend multiplies the alpha channel by src alpha too (`srcAlphaBlendFactor = SRC_ALPHA` in renderservice.cpp), so drawing into a cleared target squares the stored alpha every frame — any per-frame decay in the shader is then irrelevant and feedback trails vanish in a fraction of a second. When the shader itself composites against the previous frame, use BlendMode Opaque (straight write) instead; `NotSet` trips the `mDepthMode != NotSet` assert — pair Opaque with DepthMode InheritFromBlendMode.
 - **Don't leave the app running** when the goal was just validation; end with the process killed unless the person says otherwise or needs to visually judge the result.
 
 ## Style

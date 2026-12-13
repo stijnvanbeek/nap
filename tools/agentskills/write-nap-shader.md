@@ -1,5 +1,5 @@
 ---
-name: write-nap-shaders
+name: write-nap-shader
 description: |
   Write or edit GLSL vertex (.vert) and fragment (.frag) shaders for the NAP engine, following the conventions distilled from nap/demos: the auto-bound `nap` matrix UBO, the material `UBO` struct, standard vertex inputs, samplers, specialization constants, includes and the JSON/C++ wiring. Triggers on "write a shader", "create a .vert/.frag", "nap shader", "GLSL shader for nap".
 ---
