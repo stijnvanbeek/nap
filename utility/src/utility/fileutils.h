@@ -9,8 +9,10 @@
 #include "errorstate.h"
 
 // External Includes
+#include <cstdint>
 #include <string>
 #include <vector>
+#include <cstdint>
 
 namespace nap
 {

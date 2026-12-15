@@ -22,6 +22,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+      with:
+        lfs: true
 
     - name: Install prerequisites
       shell: bash
@@ -43,7 +45,7 @@ jobs:
     - name: Build and test win
       shell: bash
       if: matrix.os == 'windows-latest'
-      run: sh package_app.sh helloworld -b build
+      run: sh package_app.sh helloworld -b build -t -d
 
     - name: Build and test macos
       shell: bash

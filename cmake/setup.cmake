@@ -1,8 +1,34 @@
 macro(setup)
-    bootstrap_environment()
+    if (APPLE)
+        # Set before the VST3 SDK is added, otherwise vstgui is built for macOS 14.0 while we link against 11.0
+        set(CMAKE_OSX_DEPLOYMENT_TARGET 11.00 CACHE STRING "macOS deployment target" FORCE)
+    endif ()
+
+    # Try find VST3 sdk and include
+    # This is done before other setup, to isolate VST3 sdk project settings.
+    if (NOT DEFINED VST3SDK_DIR)
+        set(VST3SDK_DIR "${NAP_ROOT}/../vst3sdk")
+    endif()
+    if (NOT EXISTS ${VST3SDK_DIR}/public.sdk/source/vst3stdsdk.cpp)
+        set(VST3SDK_DIR ${NAP_ROOT}/${VST3SDK_DIR})
+    endif ()
+    message("Trying VST3 SDK directory: ${VST3SDK_DIR}")
+    if (EXISTS ${VST3SDK_DIR}/public.sdk/source/vst3stdsdk.cpp)
+        message("VST3 SDK directory found.")
+        if (APPLE)
+            enable_language(OBJCXX)
+        endif ()
+        add_subdirectory(${VST3SDK_DIR} ${CMAKE_BINARY_DIR}/vst3sdk)
+    else()
+        unset(VST3SDK_DIR)
+        message("VST3 SDK directory not found.")
+    endif ()
+
+    setup_build_tools()
 
     # Set global directories
     set(THIRDPARTY_DIR ${NAP_ROOT}/thirdparty)
+    set(SCRIPT_DIR ${NAP_ROOT}/cmake/scripts)
 
     # Set the build output directories
     if(WIN32)
@@ -23,11 +49,14 @@ macro(setup)
 
     # Rpath for searching dynamic libraries
     file(RELATIVE_PATH LIB_RPATH ${BIN_DIR} ${LIB_DIR})
+
     if (APPLE)
+# This is moved to nap_app.cmake because napkin still needs it to function in IDE
 #        set(CMAKE_SKIP_BUILD_RPATH TRUE)
     else ()
         set(CMAKE_BUILD_RPATH_USE_ORIGIN TRUE)
     endif ()
+
 
     # Set the app installation directories
     if (NOT DEFINED APP_INSTALL_NAME)
@@ -35,8 +64,9 @@ macro(setup)
             set(APP_INSTALL_NAME "MyApp.app")
         else()
             set(APP_INSTALL_NAME "MyApp")
-        endif()
-    endif()
+        endif ()
+    endif ()
+    message("Output bundle name: ${APP_INSTALL_NAME}")
     if (WIN32)
         # Install all artifacts in app root on windows
         set(CMAKE_INSTALL_BINDIR ${APP_INSTALL_NAME})
@@ -71,6 +101,7 @@ macro(setup)
         set(implib_suffix ".dylib")
         set(dll_prefix "lib")
         set(dll_suffix ".dylib")
+        set(static_lib_prefix "lib")
         set(static_lib_suffix ".a")
     elseif(WIN32)
         set(NAP_THIRDPARTY_PLATFORM_DIR "msvc")
@@ -78,6 +109,7 @@ macro(setup)
         set(implib_suffix ".lib")
         set(dll_prefix "")
         set(dll_suffix ".dll")
+        set(static_lib_prefix "")
         set(static_lib_suffix ".lib")
     else()
         set(NAP_THIRDPARTY_PLATFORM_DIR "linux")
@@ -85,9 +117,9 @@ macro(setup)
         set(implib_suffix ".so")
         set(dll_prefix "lib")
         set(dll_suffix ".so")
+        set(static_lib_prefix "lib")
         set(static_lib_suffix ".a")
     endif()
-    set(static_lib_prefix "")
 
     foreach(configuration ${CMAKE_CONFIGURATION_TYPES})
         string(TOUPPER ${configuration} configuration)
@@ -99,10 +131,21 @@ macro(setup)
     set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${LIB_DIR})
     set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${LIB_DIR})
     set(EXECUTABLE_OUTPUT_PATH ${BIN_DIR})
+
+    # Static linking
+    set(static_suffix _static)
+
+    # Set default ad hoc code signature
+    if (NOT DEFINED CODE_SIGNATURE)
+        set(CODE_SIGNATURE "-")
+        message("Codesigning with ad hoc signature")
+    else ()
+        message("Codesigning with signature: ${CODE_SIGNATURE}")
+    endif ()
 endmacro()
 
 
-macro(bootstrap_environment)
+macro(setup_build_tools)
     # Enforce GCC on Linux for now (when doing packaging build at least)
     if(UNIX AND NOT APPLE)
         if(NOT NAP_BUILD_CONTEXT MATCHES "source" OR DEFINED NAP_PACKAGED_BUILD)
@@ -143,17 +186,14 @@ macro(bootstrap_environment)
                 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -s")
             endif()
         endif()
+        if (APPLE)
+            # Add Apple specific flags
+            set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-nullability-completeness")
+        endif ()
     endif()
 
-    # We don't actively support and work on macOS anymore.
-    # This is not because we don't like their hardware, but because of the continuous tightening of restrictions of macOS,
-    # Including aggressive gate-keeping, required app singing, forcing specific data structures, vague licence policies,
-    # proprietary APIs, etc. It's simply not in line with our policies and what we stand for.
-    # Feel free to continue support for macOS on your end.
     if(APPLE)
         message(STATUS "This is a NAP fork that supports macOS universal2 binary builds for Apple Silicon")
-        #message(FATAL_ERROR "macOS is no longer supported as a target operating system. Our development focus has shifted to ensure compatibility with other open platforms.")
-        set(CMAKE_OSX_DEPLOYMENT_TARGET 10.15)
     endif()
 
     # We don't actively support and work on Python bindings anymore.

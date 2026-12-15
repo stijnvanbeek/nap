@@ -8,7 +8,8 @@
 
 // External includes
 #include <sdlinputservice.h>
-#include <SDL_hints.h>
+#include <nap/logger.h>
+#include <SDL3/SDL_hints.h>
 
 RTTI_BEGIN_CLASS_NO_DEFAULT_CONSTRUCTOR(nap::GUIAppEventHandler)
 	RTTI_CONSTRUCTOR(nap::App&)
@@ -21,6 +22,14 @@ namespace nap
 		if (!setTouchGeneratesMouseEvents(true))
 		{
 			nap::Logger::warn("Unable to control if touch input generates mouse events");
+		}
+
+		// Ensure the click that activates the application is delivered as a regular mouse click.
+		// Without it, macOS swallows the activating click, leaving the application unresponsive
+		// to the first mouse click after starting up in the background.
+		if (!SDL_SetHintWithPriority(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1", SDL_HintPriority::SDL_HINT_OVERRIDE))
+		{
+			nap::Logger::warn("Unable to enable mouse focus click-through");
 		}
 	}
 
