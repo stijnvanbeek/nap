@@ -5,9 +5,9 @@ set(WEBSOCKETPP_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/websocketpp/i
 target_include_directories(${PROJECT_NAME} PUBLIC ${WEBSOCKETPP_INCLUDE_DIR})
 target_include_directories(${static_target} INTERFACE ${WEBSOCKETPP_INCLUDE_DIR})
 
-# preprocessor
-target_compile_definitions(${PROJECT_NAME} PUBLIC _WEBSOCKETPP_CPP11_INTERNAL_)
-target_compile_definitions(${static_target} INTERFACE _WEBSOCKETPP_CPP11_INTERNAL_)
+# note: _WEBSOCKETPP_CPP11_INTERNAL_ is defined by websocketpp's cpp11.hpp
+# itself on C++11+ compilers; defining it here would only cause a
+# -Wmacro-redefined warning
 
 if (APPLE)
     # The TLS transport uses OpenSSL, provided by napopenssl's import libraries
