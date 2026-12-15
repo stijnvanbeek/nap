@@ -585,7 +585,18 @@ void SocketReceiveMultiplexer::RunUntilSigInt()
 	assert( multiplexerInstanceToAbortWithSigInt_ == 0 ); /* at present we support only one multiplexer instance running until sig int */
 	multiplexerInstanceToAbortWithSigInt_ = this;
 	signal( SIGINT, InterruptSignalHandler );
-	impl_->Run();
+	try
+	{
+		impl_->Run();
+	}
+	catch( ... )
+	{
+		// reset the one-multiplexer guard and signal handler even when Run() throws,
+		// otherwise re-entering RunUntilSigInt() trips the assert above
+		signal( SIGINT, SIG_DFL );
+		multiplexerInstanceToAbortWithSigInt_ = 0;
+		throw;
+	}
 	signal( SIGINT, SIG_DFL );
 	multiplexerInstanceToAbortWithSigInt_ = 0;
 }

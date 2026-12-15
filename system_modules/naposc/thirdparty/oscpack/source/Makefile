@@ -16,12 +16,12 @@ UNAME := $(shell uname)
 
 CXX := g++
 INCLUDES := -I.
-COPTS  := -Wall -Wextra -O3 -fPIC
+COPTS  := -Wall -Wextra -O3
 CDEBUG := -Wall -Wextra -g 
 CXXFLAGS := $(COPTS) $(INCLUDES) -D$(ENDIANESS)
 
 BINDIR := bin
-PREFIX := /tmp/out
+PREFIX := /usr/local
 INSTALL := install -c
 
 #Name definitions

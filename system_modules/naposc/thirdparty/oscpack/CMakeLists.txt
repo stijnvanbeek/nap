@@ -1,25 +1,20 @@
-include(${NAP_ROOT}/cmake/nap_utilities.cmake)
-
 project(oscpack)
 
-set(platform_dir ${CMAKE_CURRENT_SOURCE_DIR}/${NAP_THIRDPARTY_PLATFORM_DIR}/${ARCH})
-set(include_dir ${platform_dir}/include/oscpack)
-
-if (APPLE)
-    set(lib_dir ${platform_dir}/lib/Release)
+# static target
+file(GLOB oscpack_sources
+        ${CMAKE_CURRENT_SOURCE_DIR}/source/osc/*.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/source/ip/*.cpp
+)
+if (WIN32)
+    list(APPEND oscpack_sources ${CMAKE_CURRENT_SOURCE_DIR}/source/ip/win32/NetworkingUtils.cpp)
+    list(APPEND oscpack_sources ${CMAKE_CURRENT_SOURCE_DIR}/source/ip/win32/UdpSocket.cpp)
 else()
-    set(lib_dir ${platform_dir}/lib)
+    list(APPEND oscpack_sources ${CMAKE_CURRENT_SOURCE_DIR}/source/ip/posix/NetworkingUtils.cpp)
+    list(APPEND oscpack_sources ${CMAKE_CURRENT_SOURCE_DIR}/source/ip/posix/UdpSocket.cpp)
 endif()
 
-if(WIN32)
-    if (DEFINED CMAKE_BUILD_TYPE)
-        set(staticlib ${lib_dir}/${CMAKE_BUILD_TYPE}/${PROJECT_NAME}.lib)
-    else ()
-        set(staticlib ${lib_dir}/Release/${PROJECT_NAME}.lib)
-    endif ()
-    add_static_import_library(${PROJECT_NAME} ${staticlib} ${include_dir})
-else ()
-    set(implib ${lib_dir}/${implib_prefix}${PROJECT_NAME}${implib_suffix})
-    set(dll ${lib_dir}/${dll_prefix}${PROJECT_NAME}${dll_suffix})
-    add_import_library(${PROJECT_NAME} ${implib} ${dll} ${include_dir})
-endif ()
+add_library(oscpack_static STATIC ${oscpack_sources})
+if (WIN32)
+    target_link_libraries(oscpack_static PUBLIC Ws2_32 winmm)
+endif()
+target_include_directories(oscpack_static PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/source)

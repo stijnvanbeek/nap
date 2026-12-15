@@ -11,11 +11,10 @@
 #include <osc/OscOutboundPacketStream.h>
 #include <mathutils.h>
 
-RTTI_BEGIN_CLASS(nap::OSCSender, "Sends OSC messages over the network")
-	RTTI_PROPERTY("IpAddress", &nap::OSCSender::mIPAddress, nap::rtti::EPropertyMetaData::Default, "Target machine IP address")
-	RTTI_PROPERTY("Port", &nap::OSCSender::mPort, nap::rtti::EPropertyMetaData::Required, "Target machine port")
-	RTTI_PROPERTY("BufferScale", &nap::OSCSender::mBufferScale, nap::rtti::EPropertyMetaData::Default, "Scale factor applied to OSC message buffer")
-    RTTI_PROPERTY("AllowFailure", &nap::OSCSender::mAllowFailure, nap::rtti::EPropertyMetaData::Default, "Successful initialization even if UDP socket can not be created")
+RTTI_BEGIN_CLASS(nap::OSCSender)
+	RTTI_PROPERTY("IpAddress", &nap::OSCSender::mIPAddress, nap::rtti::EPropertyMetaData::Default)
+	RTTI_PROPERTY("Port", &nap::OSCSender::mPort, nap::rtti::EPropertyMetaData::Required)
+	RTTI_PROPERTY("BufferScale", &nap::OSCSender::mBufferScale, nap::rtti::EPropertyMetaData::Default)
 RTTI_END_CLASS
 
 // Max size in bytes of an OSC message
@@ -25,6 +24,8 @@ namespace nap
 {
 	bool OSCSender::start(utility::ErrorState& errorState)
 	{
+		std::lock_guard lock(mMutex);
+
 		// Construct host endpoint
 		IpEndpointName host(mIPAddress.c_str(), mPort);
 
@@ -32,21 +33,9 @@ namespace nap
 		char hostIpAddress[IpEndpointName::ADDRESS_STRING_LENGTH];
 		host.AddressAsString(hostIpAddress);
 
-		// Try to create the socket
-        mSocket = nullptr;
-        try
-        {
-            mSocket = std::make_unique<UdpTransmitSocket>(host);
-            nap::Logger::info("Started OSC output connection, ip: %s, port: %d", hostIpAddress, mPort);
-        }catch (const std::exception& e)
-        {
-            // Exception can be thrown in constructor of UdpTransmitSocket, caught here
-            // If we allow failure, log the error, otherwise return false and fail initialization
-            if(!errorState.check(mAllowFailure, "Failed to start OSC output connection, ip: %s, port: %d, error: %s", hostIpAddress, mPort, e.what()))
-                return false;
-
-            nap::Logger::error("Failed to start OSC output connection, ip: %s, port: %d, error: %s", hostIpAddress, mPort, e.what());
-        }
+		// Create socket
+		mSocket = std::make_unique<UdpTransmitSocket>(host);
+		nap::Logger::info("Started OSC output connection, ip: %s, port: %d", hostIpAddress, mPort);
 
 		return true;
 	}
@@ -54,15 +43,21 @@ namespace nap
 
 	void OSCSender::stop()
 	{
-        if(mSocket!=nullptr)
-            mSocket.reset(nullptr);
-    }
+		std::lock_guard lock(mMutex);
+		mSocket.reset(nullptr);
+	}
 
 
 	bool OSCSender::send(const OSCEvent& oscEvent)
 	{
-        if(mSocket==nullptr)
-            return false;
+		std::lock_guard lock(mMutex);
+
+		// Check if the device has been started and the socket is created.
+		if (mSocket == nullptr)
+		{
+			Logger::warn("OSCSender is not started: dropping outbound OSC message to %s", oscEvent.getAddress().c_str());
+			return false;
+		}
 
 		std::size_t buffer_size = oscEvent.getSize();
 		buffer_size *= math::max<int>(mBufferScale, 1);
@@ -71,15 +66,24 @@ namespace nap
 
 		// Grow the buffer based on the number of bytes that need allocation
 		// Always allocate more than the bare minimum, that's why we multiply by 2.
-		if(mBuffer.size() < buffer_size)
+		if (mBuffer.size() < buffer_size)
 			mBuffer.resize(buffer_size);
 
 		// Create packet
-		osc::OutboundPacketStream packet(mBuffer.data(), mBuffer.size());
+		std::unique_ptr<osc::OutboundPacketStream> packet;
+		try
+		{
+			packet = std::make_unique<osc::OutboundPacketStream>(mBuffer.data(), mBuffer.size());
+		}
+		catch (osc::Exception& e)
+		{
+			Logger::warn("Exception creating OSC packet: %s", e.what());
+			return false;
+		}
 
 		// add event and send
-		writeToPacket(oscEvent, packet);
-		mSocket->Send(packet.Data(), packet.Size());
+		writeToPacket(oscEvent, *packet);
+		mSocket->Send(packet->Data(), packet->Size());
 
 		// Send over
 		return true;
@@ -88,10 +92,13 @@ namespace nap
 
 	void OSCSender::sendQueuedEvents()
 	{
-        if(mSocket== nullptr)
-            return;
+		std::lock_guard lock(mMutex);
 
-		if(mEventQueue.empty())
+		// Check if the device has been started and the socket is created.
+		if (mSocket == nullptr)
+			return;
+
+		if (mEventQueue.empty())
 			return;
 
 		// Create the buffer
@@ -103,7 +110,7 @@ namespace nap
 		buffer_size += sizeof(osc::BundleTerminator);
 
 		// Grow the buffer based on the number of bytes that need allocation
-		if(mBuffer.size() < buffer_size)
+		if (mBuffer.size() < buffer_size)
 			mBuffer.resize(buffer_size);
 
 		// Create packet, grow buffer if necessary
@@ -113,7 +120,7 @@ namespace nap
 		packet << osc::BeginBundle();
 
 		// Add all events
-		while(!(mEventQueue.empty()))
+		while (!(mEventQueue.empty()))
 		{
 			writeToPacket(*(mEventQueue.front().get()), packet);
 			mEventQueue.pop();
@@ -137,7 +144,7 @@ namespace nap
 		outPacket << osc::BeginMessage(oscEvent.getAddress().c_str());
 
 		// Add every argument
-		for(const auto& arg : oscEvent.getArguments())
+		for (const auto& arg : oscEvent.getArguments())
 		{
 			arg->add(outPacket);
 		}
@@ -149,9 +156,6 @@ namespace nap
 
 	void OSCSender::addEvent(OSCEventPtr oscEvent)
 	{
-        if(mSocket==nullptr)
-            return;
-
 		mEventQueueDataSize += (oscEvent->getSize());
 		mEventQueue.emplace(std::move(oscEvent));
 	}

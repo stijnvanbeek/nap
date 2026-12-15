@@ -4,15 +4,17 @@
 
 #pragma once
 
+// Local Includes
+#include "oscevent.h"
+
 // External Includes
 #include <ip/UdpSocket.h>
 #include <nap/resource.h>
 #include <rtti/factory.h>
-#include <queue>
 #include <nap/device.h>
 
-// Local Includes
-#include "oscevent.h"
+#include <queue>
+#include <mutex>
 
 // Forward declares
 class UdpTransmitSocket;
@@ -45,7 +47,6 @@ namespace nap
 		std::string mIPAddress = "127.0.0.1";	///< Property: 'IpAddress' target machine ip address
 		int mPort = 8000;			            ///< Property: 'Port' target machine port
 		int mBufferScale = 2;					///< Property: 'Scale' scale factor applied to OSC message buffer.
-		bool mAllowFailure = false;             ///< Property: 'AllowFailure' if true, the sender will not fail to init if it fails to create the UDPTransmitSocket on init
 
 
 		/**
@@ -94,9 +95,11 @@ namespace nap
 		std::queue<OSCEventPtr> mEventQueue;
 		
 		// The number of bytes represented by the values in the event queue
-		std::size_t	mEventQueueDataSize;
+		std::size_t	mEventQueueDataSize = 0;
 
 		// Vector that holds osc data to be send over
 		std::vector<char> mBuffer;
+
+		std::mutex mMutex;
 	};
 }

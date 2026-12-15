@@ -12,10 +12,14 @@
 #include <entity.h>
 #include <nap/datetime.h>
 
+#include <ControlThread.h>
+#include <ControlService.h>
+
 namespace nap
 {
 	class OSCReceiver;
 	class OSCInputComponentInstance;
+
 
 	/**
 	 * Main interface for processing OSC messages in NAP
@@ -37,6 +41,34 @@ namespace nap
 		// Default Destructor
 		virtual ~OSCService();
 
+		/**
+		* Processes all received osc events from all registered osc receivers
+		* The events are forwarded to all the the registered osc components
+		 * @param deltaTime time in seconds. Added for compatibility with control thread.
+		 */
+		void process(double deltaTime);
+
+		/**
+		 * Set the control thread where incoming OSC messages will be dispatched to.
+		 * If not set, incoming OSC messages will be handled on the main thread.
+		 * @param controlThread The control thread OSC messages will be dispatched to.
+		 */
+		void setControlThread(ControlThread& controlThread);
+
+		/**
+		 * Remove the service to be processed from a control thread.
+		 * Unregisters the processing task from the thread.
+		 */
+		void removeControlThread();
+
+		/**
+		 * Signal triggered from the main thread every time a message is received but not forwarded to any OSCInputComponent.
+		 * The reasons for this to happen can be:
+		 * - None of the OSCInputComponent's address filter matches the incoming message
+		 * - There are no OSCInputComponents in the current scene.
+		 */
+		Signal<const std::string&> unhandledMessageReceived;
+
 	protected:
 		/**
 		 * Registers all objects that need a specific way of construction
@@ -50,14 +82,18 @@ namespace nap
 		virtual bool init(nap::utility::ErrorState& errorState) override;
 
 		/**
-		* Processes all received osc events from all registered osc receivers
-		* The events are forwarded to all the the registered osc components
 		* This function is called automatically by the application loop
+		* If processing on update is set to true the process method will be called.
 		* @param deltaTime time in between calls in seconds
 		*/
 		virtual void update(double deltaTime) override;
 
-	private:
+        void preShutdown() override;
+
+        // Inherited from Service
+        void getDependentServices(std::vector<rtti::TypeInfo>& serviceTypes) override;
+
+    private:
 		/**
 		 * Registers an OSC receiver with the service
 		 */
@@ -83,5 +119,13 @@ namespace nap
 
 		// All the osc components currently available to the system
 		std::vector<OSCInputComponentInstance*> mInputs;
+
+		// Control thread that OSC messages will be dispatched to, when set
+		ControlThread* mControlThread = nullptr;
+
+		Slot<double> mProcessSlot = { this, &OSCService::process };
+
+		// Queue with unhandled messages that are dispatched to the main thread.
+		moodycamel::ConcurrentQueue<std::string> mUnhandledMessages;
 	};
 }

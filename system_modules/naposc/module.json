@@ -3,15 +3,16 @@
     "mID": "ModuleInfo",
     "RequiredModules": [
         "napmath",
-        "napscene"
+        "napscene",
+        "napcontrol"
     ],
     "WindowsDllSearchPaths": [],
     "LibrarySearchPaths": {
         "Linux": [
-            "{ROOT}/system_modules/naposc/thirdparty/oscpack/linux/{BUILD_ARCH}/lib"
+            "{ROOT}/modules/naposc/thirdparty/oscpack/linux/{BUILD_ARCH}/lib"
         ],
         "macOS": [
-            "{ROOT}/system_modules/naposc/thirdparty/oscpack/macos/{BUILD_ARCH}/lib/{BUILD_TYPE}"
+            "{ROOT}/modules/naposc/thirdparty/oscpack/macos/{BUILD_ARCH}/lib/{BUILD_TYPE}"
         ],
         "Windows": []
     }

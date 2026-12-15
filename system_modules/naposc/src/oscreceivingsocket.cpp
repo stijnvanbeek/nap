@@ -51,6 +51,11 @@ namespace nap
 				Logger::warn("Exception receiving OSC: %s", e.what());
 				stopped = false;
 			}
+			catch (std::exception& e)
+			{
+				Logger::warn("Exception receiving OSC: %s", e.what());
+				stopped = false;
+			}
 			catch (...)
 			{
 				stopped = false;
