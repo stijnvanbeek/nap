@@ -11,7 +11,7 @@ description: |
 
 1. (Re)generate the cmake project:
 '''
-cmake -S . -B cmake_build_debug
+cmake -S . -B cmake-build-debug -DCMAKE_BUILD_TYPE=Debug
 '''
 2. Build the target
-cmake --build cmake_build_debug --target <target>
+cmake --build cmake-build-debug --target <target>

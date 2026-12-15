@@ -20,9 +20,11 @@ by the cmake scripts and added as targets.
 
 ## Building
 
+Always build in Debug mode. Use a dedicated debug build directory (e.g. `cmake-build-debug`):
+
 ```sh
-cmake -S . -B build                 # configure (or ./generate_solution.sh: Xcode on macOS, make on Linux, VS 2022 on Windows)
-cmake --build build --target <target>
+cmake -S . -B cmake-build-debug -DCMAKE_BUILD_TYPE=Debug   # configure (or ./generate_solution.sh: Xcode on macOS, make on Linux, VS 2022 on Windows)
+cmake --build cmake-build-debug --target <target>
 ```
 
 - Targets are named after the app/demo/module directory (e.g. `helloworld`, `napgui`).
