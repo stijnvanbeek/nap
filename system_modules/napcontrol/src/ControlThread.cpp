@@ -62,7 +62,7 @@ namespace nap
 		}
 		else
 		{
-			mTaskQueue.enqueue(task);
+			mTaskQueue.enqueue(std::move(task));
 		}
 	}
 

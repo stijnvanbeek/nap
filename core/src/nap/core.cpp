@@ -636,10 +636,10 @@ namespace nap
 	}
 
 
-	void Core::runOnMainThread(TaskQueue::Task task)
+	void Core::runOnMainThread(TaskQueue::Task&& task)
 	{
 		if (mMainThreadQueue != nullptr)
-			mMainThreadQueue->enqueue(task, true);
+			mMainThreadQueue->enqueue(std::move(task), true);
 		else
 			task();
 	}

@@ -320,7 +320,7 @@ namespace nap
 		 * If no main thread TaskQueue was provided the task will be performed immediately on the caller thread.
 		 * @param task Task to perform on main thread.
 		 */
-		void runOnMainThread(TaskQueue::Task task);
+		void runOnMainThread(TaskQueue::Task&& task);
 
 		/**
 		 * Used on macOS to apply an environment variable for Vulkan.
