@@ -132,6 +132,18 @@ if (NOT required_modules)
 endif()
 target_link_libraries(${PROJECT_NAME} PRIVATE ${required_modules})
 
+if (APPLE)
+	# Export only the VST3 entry points. Everything else is statically linked
+	# nap/module code whose exported symbols (libc++ inline instantiations,
+	# OpenSSL, ...) coalesce in dyld's global scope. When two nap plugins load
+	# in one host, the first image's copies win and the second plugin's
+	# indirect references bind across images, splitting its RTTI registration
+	# state (SceneService invisible -> assert in RenderService::initEngine).
+	set(export_list_file ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}_exports.list)
+	file(WRITE ${export_list_file} "_GetPluginFactory\n_bundleEntry\n_bundleExit\n")
+	target_link_options(${PROJECT_NAME} PRIVATE "LINKER:-exported_symbols_list,${export_list_file}")
+endif ()
+
 smtg_target_configure_version_file(${PROJECT_NAME})
 
 set(bundle_name "${PROJECT_NAME}.vst3")
