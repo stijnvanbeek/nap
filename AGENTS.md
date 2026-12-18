@@ -3,6 +3,10 @@
 NAP is a data-driven, real-time control & visualization framework in C++.
 This fork uses a cmake-only buildsystem and supports macOS, Windows and Linux.
 
+## Rules
+
+- Only make changes when the user asks specifically, never when being asked a question or told to assess.
+
 ## Repository layout
 
 - `core/` — engine source (plus `core/test`)
