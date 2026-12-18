@@ -11,6 +11,9 @@
 
 namespace nap 
 {   
+	// Forward Declares
+	class APIWebSocketServer;
+
     /**
      * Main interface for processing api web socket events in NAP.
 	 * The service depends on both the nap::APIService and nap::WebSocketService.
@@ -45,6 +48,20 @@ namespace nap
 		 */
 		const WebSocketService& getWebSocketService() const;
 
+		/**
+		 * Registers an api web-socket server with this service, so that its endpoint can be
+		 * stopped when the service is about to shut down. Called by the server on construction.
+		 * @param server the api web-socket server to register.
+		 */
+		void registerServer(APIWebSocketServer& server);
+
+		/**
+		 * Removes a registered api web-socket server from this service.
+		 * Called by the server on destruction.
+		 * @param server the api web-socket server to remove.
+		 */
+		void removeServer(APIWebSocketServer& server);
+
 	protected:
 		/**
 		 * Registers all objects that need a specific way of construction.
@@ -57,11 +74,20 @@ namespace nap
 		 */
 		virtual void getDependentServices(std::vector<rtti::TypeInfo>& dependencies) override;
 
+		/**
+		 * Stops the endpoint of every registered api web-socket server.
+		 * This closes all client connections and waits for the endpoint's background thread to
+		 * finish, ensuring no messages are delivered after the resource manager, and with it all
+		 * servers, has been destroyed.
+		 */
+		virtual void preShutdown() override;
+
 		// Creation
 		virtual void created() override;
 
 	private:
 		APIService* mAPIService = nullptr;
 		WebSocketService* mWebSocketService = nullptr;
+		std::vector<APIWebSocketServer*> mServers;		///< All registered api web-socket servers
     };
 }

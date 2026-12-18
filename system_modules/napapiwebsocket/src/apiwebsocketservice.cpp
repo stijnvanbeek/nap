@@ -11,6 +11,7 @@
 #include <nap/logger.h>
 #include <nap/core.h>
 #include <websocketservice.h>
+#include <algorithm>
 
 RTTI_BEGIN_CLASS_NO_DEFAULT_CONSTRUCTOR(nap::APIWebSocketService, "Main interface for processing API websocket events in NAP")
 	RTTI_CONSTRUCTOR(nap::ServiceConfiguration*)
@@ -68,6 +69,35 @@ namespace nap
 	{
 		dependencies.emplace_back(RTTI_OF(APIService));
 		dependencies.emplace_back(RTTI_OF(WebSocketService));
+	}
+
+
+	void APIWebSocketService::registerServer(APIWebSocketServer& server)
+	{
+		mServers.emplace_back(&server);
+	}
+
+
+	void APIWebSocketService::removeServer(APIWebSocketServer& server)
+	{
+		auto location = std::find(mServers.begin(), mServers.end(), &server);
+		assert(location != mServers.end());
+		mServers.erase(location);
+	}
+
+
+	void APIWebSocketService::preShutdown()
+	{
+		// Stop the endpoint of every registered server. This closes all client connections and
+		// waits for the endpoint's background thread to finish, ensuring no messages are
+		// delivered after the resource manager, and with it all servers, has been destroyed.
+		for (APIWebSocketServer* server : mServers)
+		{
+			if (server->mEndPoint == nullptr)
+				continue;
+			if (server->mEndPoint->isOpen())
+				server->mEndPoint->stop();
+		}
 	}
 
 

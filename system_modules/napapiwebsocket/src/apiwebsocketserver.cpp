@@ -28,8 +28,21 @@ namespace nap
 {
 	APIWebSocketServer::APIWebSocketServer(APIWebSocketService& service) : 
 		IWebSocketServer(service.getWebSocketService()), 
-		mAPIService(&(service.getAPIService()))
-	{ }
+		mAPIService(&(service.getAPIService())),
+		mAPIWebSocketService(&service)
+	{
+		// Register with the service, so it can stop the endpoint on shutdown
+		mAPIWebSocketService->registerServer(*this);
+	}
+
+
+	APIWebSocketServer::~APIWebSocketServer()
+	{
+		// Unregister from the service. The endpoint is stopped by the service in preShutdown(),
+		// before the resource manager destroys this server.
+		if (mAPIWebSocketService != nullptr)
+			mAPIWebSocketService->removeServer(*this);
+	}
 
 
 	bool APIWebSocketServer::send(nap::APIEventPtr apiEvent, const WebSocketConnection& connection, utility::ErrorState& error)

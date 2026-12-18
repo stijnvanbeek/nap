@@ -95,6 +95,11 @@ namespace nap
 		APIWebSocketServer(APIWebSocketService& service);
 
 		/**
+		 * Destructor, removes the server from the api web-socket service.
+		 */
+		virtual ~APIWebSocketServer();
+
+		/**
 		 * Sends a message in the form of an api event to a client.
 		 * 
 		 * For example:
@@ -156,6 +161,7 @@ namespace nap
 		virtual void onConnectionFailed(const WebSocketConnection& connection, int code, const std::string& reason) override;
 
 		APIService* mAPIService = nullptr;	///< Handle to the api service.
+		APIWebSocketService* mAPIWebSocketService = nullptr;	///< Handle to the api web-socket service.
 	};
 
 	// Object creator used for constructing the api web-socket server
