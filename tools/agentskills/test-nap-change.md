@@ -1,7 +1,7 @@
 ---
 name: test-nap-change
 description: |
-  Test a change to a file that a nap app loads by running the app in a background process on the person's computer, watching its console log for errors, editing the file, iterating until the log is clean, verifying visually with window-only screenshots, restarting the app if it fails to initialise, then killing it and reporting. Triggers on "test the change in <file> running <app>", "run napstudio and watch the log while editing <file>", "iterate on this <file> running <app>".
+  Test a change to a file that a nap app loads by running the app in a background process on the person's computer, watching its console log for errors, editing the file, iterating until the log is clean, verifying visually with window-only screenshots, restarting the app if it fails to initialise, then killing it and reporting. When the target is a VST plugin, build and run napstudio instead of the plugin, pointing napstudio's settings Path at the plugin's app structure JSON. Triggers on "test the change in <file> running <app>", "run napstudio and watch the log while editing <file>", "iterate on this <file> running <app>", "test this plugin in napstudio".
 ---
 
 # Test a nap change against a live app log
@@ -30,6 +30,27 @@ The file can be any text type the app reads at runtime: `.chai`, `.json` (object
 4. **Which computer.** Use the conversation's computer; if it's offline, stop and tell the person rather than hopping to another machine on your own.
 
 All commands below run via `device_bash` on the person's computer (the workspace shell cannot see their files). Every command starts with a one-line comment saying what it does.
+
+## When the target is a VST plugin — test it through napstudio, not the plugin
+A VST plugin target (a directory with a `vst.json` whose `"Data"` field points at its app structure, e.g. `modules/4dsound_modules/spatialinterfaces/plugins/4dsource` with `"Data": "data/objects.json"`) is only loaded by a VST3 host through the plugin bridge — napstudio does not host VSTs, and building/running the plugin target proves nothing about the data file. Instead:
+
+1. **Build the `napstudio` target** (via build-cmake-target), not the plugin target.
+2. **Point napstudio's settings `Path` at the plugin's app structure JSON.** napstudio auto-opens the file stored under `"Path"` in its settings file at startup (`ActionController::init` → `mModel->loadFromFile`), logging `Loading <path>` when it parses. The settings file the *running binary* uses is the one under the build dir's platform-specific dir, typically `<build bin>/app_install_data/napstudio/data/settings.json` — NOT the source copy under the napstudio demo's `data/` directory. Back it up first, then overwrite:
+   ```
+   # Backup napstudio settings and point Path at the plugin's app structure JSON
+   cp <build bin>/app_install_data/napstudio/data/settings.json /tmp/napstudio_settings_backup.json
+   python3 - <<'EOF'
+   import json
+   p = '<build bin>/app_install_data/napstudio/data/settings.json'
+   d = json.load(open(p))
+   d['Path'] = '<absolute path to plugin dir>/data/objects.json'
+   json.dump(d, open(p, 'w'), indent=4)
+   EOF
+   ```
+3. **Launch napstudio per Step 1** and run the usual Step 2 check. A successful load shows `Loading .../objects.json` followed by the GUI/entity instantiation lines (e.g. sound entity added, state restored). Zero error lines = the data file is valid and every widget instantiates.
+4. **Restore the settings** after killing napstudio (Step 7): napstudio rewrites its settings file on quit (QuitAction saves the current path), so restoring while it runs is pointless — kill first, then copy the backup back, and tell the person what the setting was restored to.
+
+Caveat: napstudio instantiates the file through napedit's EmbeddedResourceManager, so widget classes from modules that are not in napstudio's `RequiredModules` (e.g. nappython script widgets for a plugin that needs them) may fail to resolve. That is a napstudio environment limitation, not necessarily a defect in the file — report such errors honestly and distinguish them from errors caused by the change under test.
 
 ## Step 0 — Baseline: confirm nothing stale is running
 ```
