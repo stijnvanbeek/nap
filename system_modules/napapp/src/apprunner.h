@@ -95,6 +95,13 @@ namespace nap
 		 */
 		int exitCode() const								{ return mExitCode; }
 
+		/**
+		 * Set if the Core will check for file changes in data directory and reload the app while running on a change.
+		 * Default: true
+		 * @param enabled Whether hotloading is enabled
+		 */
+		void setHotloadingEnabled(bool enabled)			{ mHotloadingEnabled = enabled; }
+
 	private:
 		nap::Core&					mCore;					// Core
 		std::unique_ptr<APP>		mApp = nullptr;			// App this runner works with
@@ -103,6 +110,7 @@ namespace nap
 		int							mExitCode = 0;			// Application exit code* Call update() to force an update.
 		std::string					mProjectInfo;			// Optional application project information
 		ProjectInfo::EContext		mProjectContext;		// Optional application context information
+		bool						mHotloadingEnabled = true; // If hotloading is enabled
 	};
 
 
@@ -181,7 +189,8 @@ namespace nap
 			return false;
 
 		// Watch the data directory
-		mCore.getResourceManager()->watchDirectory(data_dir);
+		if (mHotloadingEnabled)
+			mCore.getResourceManager()->watchDirectory(data_dir);
 
 		// Initialize application
 		if(!error.check(app.init(error), "Unable to initialize application"))
