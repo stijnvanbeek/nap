@@ -44,6 +44,7 @@ Both instantiate a class from the linked PythonScript and call `draw()` every fr
 - `nap.imgui` submodule: functions without the ImGui_ prefix (`Button`, `SliderFloat`, `Begin`, `End`, `GetWindowDrawList`, ...); constants keep the full ImGui_ name (`ImGuiWindowFlags_NoResize`, `ImGuiCol_...`); classes `ImVec2`, `ImVec4`, `ImDrawList`; helpers `IconButton`, `Icon` and `SimpleSlider(label, value, v_min, v_max, format="%.3f", power=1.0)`, which returns a `(changed, value)` tuple like `SliderFloat`.
 - A widget draws inside its own region: use `Position`/`Size` with `SetNextWindowPos`/`SetNextWindowSize` and `Begin`/`End` for a window, or `GetWindowDrawList` for custom shapes.
 - Multiply drawn sizes by `scale` so the widget follows the UI scale.
+- When drawing directly in the parent window with `SetCursorPos` (to sit next to or under the native widgets), add `ImGui.GetWindowPadding()` to `Position`: the native napwidget widgets (Knob, Slider, ComboBox, NumberBox, ...) place themselves at `Position * scale + WindowPadding`, so a script that omits the padding is drawn offset by one padding unit relative to them. The binding exposes `GetWindowPadding()`.
 
 Minimal working widget:
 

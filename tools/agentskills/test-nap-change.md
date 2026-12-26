@@ -35,22 +35,30 @@ All commands below run via `device_bash` on the person's computer (the workspace
 A VST plugin target (a directory with a `vst.json` whose `"Data"` field points at its app structure, e.g. `modules/4dsound_modules/spatialinterfaces/plugins/4dsource` with `"Data": "data/objects.json"`) is only loaded by a VST3 host through the plugin bridge — napstudio does not host VSTs, and building/running the plugin target proves nothing about the data file. Instead:
 
 1. **Build the `napstudio` target** (via build-cmake-target), not the plugin target.
-2. **Point napstudio's settings `Path` at the plugin's app structure JSON.** napstudio auto-opens the file stored under `"Path"` in its settings file at startup (`ActionController::init` → `mModel->loadFromFile`), logging `Loading <path>` when it parses. The settings file the *running binary* uses is the one under the build dir's platform-specific dir, typically `<build bin>/app_install_data/napstudio/data/settings.json` — NOT the source copy under the napstudio demo's `data/` directory. Back it up first, then overwrite:
+2. **Point napstudio's settings `Path` at the plugin's app structure JSON, once, while napstudio is not running.** napstudio auto-opens the file stored under `"Path"` in its settings file at startup (`ActionController::init` → `mModel->loadFromFile`), logging `Loading <path>` when it parses. The settings file the *running binary* reads and rewrites lives in a platform-specific dir (`nap::PlatformSpecificDir` with SubDir `napstudio`, FileName `settings.json`, see `modules/napsettings`):
+   - **macOS**: `~/Library/Application Support/napstudio/settings.json`
+   - **Windows**: `C:/Users/<username>/AppData/napstudio/settings.json`
+   - **Linux**: `~/.local/share/napstudio/settings.json`
+
+   The same-named files under the build dir (`<build bin>/app_install_data/napstudio/data/settings.json`) and under the napstudio demo's source `data/` directory are templates — the running binary never reads them, so editing them changes nothing (verified the hard way: napstudio kept opening the old target while the template said otherwise). napstudio rewrites this file on quit, so edit it ONLY while napstudio is not running. Back it up first, then overwrite:
    ```
-   # Backup napstudio settings and point Path at the plugin's app structure JSON
-   cp <build bin>/app_install_data/napstudio/data/settings.json /tmp/napstudio_settings_backup.json
+   # Backup the platform settings file and point Path at the plugin's app structure JSON
+   cp "$HOME/Library/Application Support/napstudio/settings.json" /tmp/napstudio_settings_backup.json   # macOS; use the per-platform path from above
    python3 - <<'EOF'
-   import json
-   p = '<build bin>/app_install_data/napstudio/data/settings.json'
+   import json, os
+   p = os.path.expanduser('~/Library/Application Support/napstudio/settings.json')   # macOS; use the per-platform path from above
    d = json.load(open(p))
    d['Path'] = '<absolute path to plugin dir>/data/objects.json'
    json.dump(d, open(p, 'w'), indent=4)
    EOF
    ```
-3. **Launch napstudio per Step 1** and run the usual Step 2 check. A successful load shows `Loading .../objects.json` followed by the GUI/entity instantiation lines (e.g. sound entity added, state restored). Zero error lines = the data file is valid and every widget instantiates.
-4. **Restore the settings** after killing napstudio (Step 7): napstudio rewrites its settings file on quit (QuitAction saves the current path), so restoring while it runs is pointless — kill first, then copy the backup back, and tell the person what the setting was restored to.
+3. **Trust the `Loading` line, then leave `Path` alone.** napstudio never clears `Path` itself — a file that fails to parse keeps the stored path — so once set, it survives restarts and failed iterations; do NOT re-set it between attempts or re-read it at every launch. After launch, the log must show `Loading <path>` naming the plugin's app structure JSON — that line is the proof the file under test is what actually loaded. A missing `Loading` line, or one naming a different file, means napstudio opened something else and no clean-log evidence then says anything about the file under test: kill napstudio, re-set `Path` per step 2, relaunch.
+4. **Run the usual Step 2 check.** A successful load shows `Loading .../objects.json` followed by the GUI/entity instantiation lines (e.g. sound entity added, state restored). Zero error lines = the data file is valid and every widget instantiates.
+5. **Kill, never quit, and restore the settings after.** A clean *quit* (Quit action / Cmd+Q) saves the in-memory model into the file named by `Path`, overwriting the file under test — Step 7 kills instead, which leaves the file and settings untouched. After killing, copy the backup back and tell the person what the setting was restored to.
 
 Caveat: napstudio instantiates the file through napedit's EmbeddedResourceManager, so widget classes from modules that are not in napstudio's `RequiredModules` (e.g. nappython script widgets for a plugin that needs them) may fail to resolve. That is a napstudio environment limitation, not necessarily a defect in the file — report such errors honestly and distinguish them from errors caused by the change under test.
+
+Caveat: custom RTTI types that a plugin defines in its own `src/` (outside any module) are invisible to napstudio: the log stops at `[error] Unknown object type nap::X encountered.` and the rest of the file never instantiates. To make such a type testable through napstudio, define it in a module — the app module at `apps/<app>/module/` is auto-detected by the cmake scripts and linked into the plugin automatically — and add that module to napstudio's `RequiredModules` in `modules/napedit/demo/napstudio/app.json` (ask the user before editing napstudio). Python registrations (`PY_BEGIN_CLASS`) belong with the type in the module, so the module must require `nappython` for the type to be visible to python in both the plugin and napstudio.
 
 ## Step 0 — Baseline: confirm nothing stale is running
 ```
@@ -76,6 +84,7 @@ Notes:
 - `$!` may be the wrapper shell's pid rather than the app's. Right after launch (or in the Step 2 command) resolve the real one with `pgrep -x napstudio` and write THAT to the pid file, so cleanup by pid works.
 - Record the PID in the `.pid` file next to the log — the launch command itself may be aborted, and the pid file is the only durable record of what to kill.
 - `< /dev/null` prevents the app from blocking on stdin if the parent shell disappears.
+- **Block buffering can freeze the log.** With stdout redirected to a file, napstudio's output is fully buffered: the log can sit on the startup lines for minutes while the app is perfectly healthy, and the `Loading <path>` line the VST verification (step 3 above) depends on never appears. On macOS/Linux launch through a pty instead — `nohup script -q /tmp/napstudio_test.log ./napstudio > /dev/null 2>&1 < /dev/null &` — which makes stdout line-buffered so the log streams live.
 
 ### Abort-recovery (run this FIRST after any interrupted launch)
 If the previous turn ended with an aborted or timed-out launch command, the app may still be alive even though the shell that started it is gone. Before doing anything else:
@@ -121,31 +130,7 @@ wc -l < /tmp/napstudio_test.log
 - **If the app failed to initialise / crashed** (process gone, or log ends in a fatal/init error): treat that as a failed iteration. Fix the file, then **restart the app** (kill any remnant, relaunch per Step 1) before re-checking.
 - Stop when the bundled check shows ALIVE with non-zero CPU and zero error lines. Do not add extra "confirm it's still fine" waits beyond this one check.
 
-## Step 6 — Visual check: capture the app's window, not the screen
-When the change should be judged on screen (draw code, layout, styling), capture the app's window by ID instead of the full screen: `screencapture -x -o -l<windowid> out.png` captures that one window even when other windows are in front, so there is no frontmost dance, and `-o` gives exactly the window bounds (better for pixel measurements against window geometry).
-
-Get the window ID with a small swift helper (macOS; `/usr/bin/python3` has no pyobjc/Quartz, and AppleScript window ids are NOT CGWindowIDs). Write this to `/tmp/winid.swift` (recreate it if /tmp was cleared) and run `swift /tmp/winid.swift`:
-```swift
-// Print window IDs of all on-screen windows owned by <app>
-import CoreGraphics
-let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], 0) as! [[String: Any]]
-for w in list {
-    let owner = w["kCGWindowOwnerName"] as? String ?? ""
-    if owner == "<app>", let num = w["kCGWindowNumber"] as? Int {
-        print(num, w["kCGWindowName"] as? String ?? "")
-    }
-}
-```
-```
-# Capture only the napstudio window by its ID
-WID=$(swift /tmp/winid.swift | head -1 | cut -d' ' -f1)
-screencapture -x -o -l"$WID" /tmp/app_window.png && sips -g pixelWidth -g pixelHeight /tmp/app_window.png | tail -2
-```
-Then stage the png with `device_stage_files` and view it. Note screenshots are 2x on retina displays: convert window points to pixels before cropping regions with `sips --cropOffset <y> <x>` (its argument order is y then x).
-
-When judging motion (does the render still update?), diff two captures a second apart in Python/PIL and count changed pixels: 0 changed pixels with the process alive and burning CPU means the render is frozen — restart. When measuring brightness of a region, first confirm the crop is bare backdrop, not GUI panels or widgets: panel pixels are static and make a frozen render look "steady".
-
-## Step 7 — Kill the app and report
+## Step 6 — Kill the app and report
 Kill by PID first (precise), then sweep by name in case of forked children:
 ```
 # Stop the nap app we started
@@ -162,15 +147,11 @@ Exception: when the person is iterating on the file's *visual* result (draw code
 ## Pitfalls (learned driving napstudio)
 - **Subagents can't run the app.** A `task` subagent has no `device_bash`, so it cannot launch or kill processes on the person's Mac. Do all process control directly with `device_bash`; optionally use a subagent only to *read and interpret* a log file you've told it the path to.
 - **`setsid` is Linux-only.** On macOS it fails with "command not found" and the app never starts; use `nohup` there.
-- **Wrong computer / offline computer.** If the conversation's computer is disconnected, don't silently switch machines — tell the person and ask. Reopening the Thaura app on the same Mac mints a NEW computer id; confirm with the person before using it.
 - **Stale instances confuse the log.** Always know which PID you launched; kill strays first so the log maps to your session.
 - **Abort/orphan hazard.** A `device_bash` call that launches a GUI app can be aborted mid-execution (person hits escape, timeout, network blip). With `nohup`, the child outlives the wrapper and keeps running invisibly — its window appears on the person's desktop and its log keeps growing with no owner. Use the pid file plus `pkill -x` sweep at the start of every turn before launching anything new. Never assume a launch succeeded just because the previous turn's tool result looked normal; verify with `pgrep` at the start of the next interaction if there was any interruption.
 - **Log buffering.** Redirects can lag a second; the 5 s sleep covers it — compare line counts rather than assuming emptiness.
 - **"$! is not always the app."** The pid from `$!` can be a wrapper shell; resolve the app's real pid with `pgrep -x <app>` and store that.
-- **Frontmost captures are unreliable.** A full-screen `screencapture -x` grabs whatever window is frontmost (chat apps, git clients, music players). Use the window-ID capture from Step 6 instead of juggling `osascript frontmost`.
 - **"Clean log" ≠ "renders correctly."** Absence of errors proves the file parsed and the per-frame callback didn't throw; it doesn't prove the visual result is right. Say so in the report and invite the person to look at the window.
-- **Hotload can wedge the render, not just black it.** After a shader or material (objects.json) hotload the render can freeze entirely — process alive, CPU high, log clean, zero pixels changing. Diff two window captures a second apart to detect it; restart to fix.
-- **NAP blend modes and the alpha channel.** AlphaBlend multiplies the alpha channel by src alpha too (`srcAlphaBlendFactor = SRC_ALPHA` in renderservice.cpp), so drawing into a cleared target squares the stored alpha every frame — any per-frame decay in the shader is then irrelevant and feedback trails vanish in a fraction of a second. When the shader itself composites against the previous frame, use BlendMode Opaque (straight write) instead; `NotSet` trips the `mDepthMode != NotSet` assert — pair Opaque with DepthMode InheritFromBlendMode.
 - **Don't leave the app running** when the goal was just validation; end with the process killed unless the person says otherwise or needs to visually judge the result.
 
 ## Style
