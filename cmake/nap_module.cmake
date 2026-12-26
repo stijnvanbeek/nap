@@ -44,6 +44,22 @@ target_include_directories(${static_target} INTERFACE src)
 # Remove lib prefix on Unix libraries
 set_target_properties(${PROJECT_NAME} PROPERTIES PREFIX "")
 
+# Always output the module library to LIB_DIR, next to its module.json. The
+# parent scope may override the output directories (a VST plugin points them
+# at its bundle directory), which would hide the module from apps that load
+# it from LIB_DIR
+set_target_properties(${PROJECT_NAME} PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY ${LIB_DIR}
+    RUNTIME_OUTPUT_DIRECTORY ${LIB_DIR}
+    ARCHIVE_OUTPUT_DIRECTORY ${LIB_DIR})
+foreach(module_configuration ${CMAKE_CONFIGURATION_TYPES})
+    string(TOUPPER ${module_configuration} module_configuration_upper)
+    set_target_properties(${PROJECT_NAME} PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY_${module_configuration_upper} ${LIB_DIR}
+        RUNTIME_OUTPUT_DIRECTORY_${module_configuration_upper} ${LIB_DIR}
+        ARCHIVE_OUTPUT_DIRECTORY_${module_configuration_upper} ${LIB_DIR})
+endforeach()
+
 # Add include dirs
 target_include_directories(${PROJECT_NAME} PUBLIC src)
 target_include_directories(${static_target} INTERFACE src)
