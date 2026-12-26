@@ -107,9 +107,12 @@ smtg_add_vst3plugin(${PROJECT_NAME}
 )
 target_include_directories(${PROJECT_NAME} PRIVATE ${NAP_ROOT}/vst/src src)
 
-# Pull in the project module if it exists
+# Pull in the project module if it exists. Link the static variant: the plugin
+# statically links all nap/module code (see the exported symbols note below),
+# and the keyword signature is required because smtg_add_vst3plugin already
+# used keywords on this target
 if (TARGET nap${PROJECT_NAME})
-	target_link_libraries(${PROJECT_NAME} nap${PROJECT_NAME})
+	target_link_libraries(${PROJECT_NAME} PRIVATE nap${PROJECT_NAME}_static)
 endif()
 
 target_link_libraries(${PROJECT_NAME} PRIVATE sdk vstgui_support)
