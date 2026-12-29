@@ -49,6 +49,7 @@ cmake --build cmake-build-debug --target <target>
 NAP applications are defined by JSON resource files (apps, entities, components), which are
 validated on initialization and hot-loaded into a running application. Prefer adding or editing JSON resources and components over hardcoding behavior. The `create-nap-*` and
 `add-nap-resource` skills cover the resource/component workflows.
+Data directories are always loaded directly from source; the copies in the build output are not used, so data changes need no rebuild.
 
 ## Verification
 
