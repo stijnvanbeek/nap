@@ -77,7 +77,7 @@ if (APPLE)
 	enable_language(OBJCXX)
 endif ()
 
-configure_file(${NAP_ROOT}/vst/src/project.h.in ${CMAKE_CURRENT_SOURCE_DIR}/src/project.h @ONLY)
+configure_file(${NAP_ROOT}/vst/plugin/project.h.in ${CMAKE_CURRENT_SOURCE_DIR}/src/project.h @ONLY)
 
 # Set global directories and paths
 set(BIN_DIR ${CMAKE_BINARY_DIR}/bin)
@@ -94,8 +94,8 @@ smtg_enable_vst3_sdk()
 # Add all cpp files to SOURCES
 file(GLOB_RECURSE SOURCES src/*.cpp)
 file(GLOB_RECURSE HEADERS src/*.h src/*.hpp)
-file(GLOB_RECURSE napvst_sources ${NAP_ROOT}/vst/src/*.cpp)
-file(GLOB_RECURSE napvst_headers ${NAP_ROOT}/vst/src/*.h ${NAP_ROOT}/vst/src/*.hpp)
+file(GLOB_RECURSE napvst_sources ${NAP_ROOT}/vst/plugin/*.cpp)
+file(GLOB_RECURSE napvst_headers ${NAP_ROOT}/vst/plugin/*.h ${NAP_ROOT}/vst/plugin/*.hpp)
 
 smtg_add_vst3plugin(${PROJECT_NAME}
         ${VST3SDK_DIR}/public.sdk/source/vst/vstsinglecomponenteffect.cpp
@@ -105,7 +105,7 @@ smtg_add_vst3plugin(${PROJECT_NAME}
 		${napvst_sources}
 		${napvst_headers}
 )
-target_include_directories(${PROJECT_NAME} PRIVATE ${NAP_ROOT}/vst/src src)
+target_include_directories(${PROJECT_NAME} PRIVATE ${NAP_ROOT}/vst/plugin src)
 
 # Pull in the project module if it exists. Link the static variant: the plugin
 # statically links all nap/module code (see the exported symbols note below),
@@ -134,6 +134,12 @@ if (NOT required_modules)
 	set(required_modules napparameter_static napimgui_static napaudio_static napmidi_static)
 endif()
 target_link_libraries(${PROJECT_NAME} PRIVATE ${required_modules})
+
+# HostInfoService lives in the napvst module (vst/): every plugin compiles
+# nappluginbridge, which reads the service through its header and RTTI type, so
+# link the module's static variant for the sources and include dir. vst_static
+# excludes the module descriptor source, so no descriptor ends up in the plugin
+target_link_libraries(${PROJECT_NAME} PRIVATE vst_static)
 
 if (APPLE)
 	# Export only the VST3 entry points. Everything else is statically linked
@@ -211,7 +217,7 @@ install(DIRECTORY "${lib_dir}"
 )
 
 if(SMTG_MAC)
-	set_source_files_properties(${NAP_ROOT}/vst/src/nappluginview.cpp PROPERTIES LANGUAGE OBJCXX)
+	set_source_files_properties(${NAP_ROOT}/vst/plugin/nappluginview.cpp PROPERTIES LANGUAGE OBJCXX)
 	smtg_target_set_bundle(${PROJECT_NAME}
 			BUNDLE_IDENTIFIER ${bundle_identifier}
 			COMPANY_NAME ${company_name}
