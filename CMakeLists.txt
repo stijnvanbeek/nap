@@ -31,6 +31,14 @@ add_subdirectory(utility)
 add_subdirectory(rtti)
 add_subdirectory(core)
 
+# The napvst module (HostInfoService). Added before the modules and apps so
+# the vst / vst_static targets exist for everything that links them
+if (IS_DIRECTORY ${NAP_ROOT}/vst)
+    add_subdirectory(vst)
+else ()
+    message(WARNING "vst directory not found, skipping the vst and vst_static targets")
+endif ()
+
 add_subdirectory_modules(system_modules)
 add_subdirectory_modules(modules)
 add_subdirectory_projects(apps)
