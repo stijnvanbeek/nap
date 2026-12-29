@@ -6,6 +6,7 @@ This fork uses a cmake-only buildsystem and supports macOS, Windows and Linux.
 ## Rules
 
 - Only make changes when the user asks specifically, never when being asked a question or told to assess.
+- Don't perform superfluous (double) checks. For example, in `init()` methods don't check if required properties or `ComponentInstancePtr`s are not `nullptr`, or if numeric parameters are within their Min and Max range; the framework already validates these.
 
 ## Repository layout
 
