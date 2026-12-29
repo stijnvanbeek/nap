@@ -1,7 +1,7 @@
 ---
 name: write-nap-python-component
 description: |
-  Write or fix a python script for a nap::PythonClassComponent or nap::PythonScriptComponent (nappython module) and wire it into the app structure. Triggers on "write a python component", "fix this python script", "PythonClassComponent", "python component script".
+  Write or fix a python script for a nap::PythonClassComponent or nap::PythonScriptComponent (nappython module) and wire it into the app structure. Triggers on "write a python component", "fix this python script", "PythonClassComponent", "python component script", "access a service from python", "Core.getService".
 ---
 
 # Write nap python component
@@ -33,6 +33,7 @@ JSON fields: `"Script"` (link to a `nap::PythonScript` resource), `"ClassName"`,
 - The class must define both `init(self)` and `update(self, deltaTime)`. Missing either fails app init.
 - The instance is created by C++ evaluating `"<ClassName>()"` in the script's namespace, into a global named after the component's `mID` with its namespace stripped. On a hot reload, when the old instance still holds the name, a numeric postfix is added (`_1`, `_2`, ...); the old instance releases its name in onDestroy, so names recycle.
 - Linked Resources and Components are injected as attributes named by their stripped `mID` (`self.CounterParameter`), AFTER the constructor has run. Connect signals in `init()`, never in `__init__`.
+- The `nap::Core` is injected as `self.Core`, alongside the resources (before `init()`): reach services through `self.Core.getService(...)` (see Core and services below).
 - `init()` is called once after injection; `update(deltaTime)` every frame.
 - Errors: an `init()` failure fails app init. An exception in `update()` is logged once (`Error on <name>.update(): ...`) and the component stops updating (error flag).
 
@@ -64,6 +65,7 @@ JSON fields: `"ScriptPath"` (path to the .py file), `"Resources"`, `"Components"
 
 - The script defines module-level `init()` and `update(deltaTime)` functions; missing either fails app init.
 - Linked resources/components are injected as plain globals in the script's namespace (no `self.`).
+- The `nap::Core` is injected as the global `Core` in the script's namespace (see Core and services below).
 - Same error behaviour as the class component.
 
 ## What is available from `nap`
@@ -83,9 +85,41 @@ JSON fields: `"ScriptPath"` (path to the .py file), `"Resources"`, `"Components"
 
 - `FloatSlot`/`FloatSignal`, `BoolSlot`/`BoolSignal`, `IntSlot`/`IntSignal`. A signal's `connect()` accepts a python callable directly, or a slot when errors inside the callable must be logged instead of escaping the dispatch.
 
+### Core and services
+
+- Both component types inject the `nap::Core`: as `self.Core` (class component) or as the `Core` global (script component). The reference is non-owning: the core outlives every component.
+- `Core.getService(name)` looks a service up by its RTTI type name — `"nap::HostInfoService"` — not by an instance `mID`, with an exact type match. It returns `None` when the service is not registered with the core (services are registered by their module, e.g. via `NAP_SERVICE_MODULE` in `vst/src/napvst.cpp`).
+- pybind11 casts the returned pointer to the most-derived type that is bound with the `PY_*` macros, so every bound method and property of the service is callable. A service whose concrete type is not bound exposes nothing to the script.
+- Bind a service type in the module that owns it. nappython's core bindings (`PythonCoreDefines.cpp`) register the `nap::Service` base and `nap::Core::getService` at priority 0; modules run at the default priority 1000, after them, as pybind11 requires:
+
+```cpp
+PY_BEGIN_CLASS("HostInfoService", nap::HostInfoService, nap::Service)
+	PY_MEMBER("getTransportInfo", nap::HostInfoService::getTransportInfo)
+PY_END_CLASS
+```
+
+(`vst/src/hostinfoservice.cpp` is a worked example, bindings and service in one file.)
+
+Python usage — look the service up once in `init()`, never per frame:
+
+```python
+class TransportReader:
+
+    def init(self):
+        self.hostInfo = self.Core.getService("nap::HostInfoService")
+
+    def update(self, deltaTime):
+        if self.hostInfo is not None:
+            transport = self.hostInfo.getTransportInfo()
+            if transport.playing:
+                print("tempo:", transport.tempo)
+```
+
+In a `PythonScriptComponent` script the same call uses the injected global: `Core.getService("nap::HostInfoService")`.
+
 ### Exposing new C++
 
-- The `PY_BEGIN_CLASS` / `PY_PROPERTY` / `PY_OVERLOAD` / `PY_SLOT` / `PY_SIGNAL` / `PY_BEGIN_ENUM` macro family in `PythonRegister.h`, collected by `PythonService` at startup.
+- The `PY_BEGIN_CLASS` / `PY_BEGIN_BASE_CLASS` / `PY_PROPERTY` / `PY_READONLY_PROPERTY` / `PY_MEMBER` / `PY_OVERLOAD` / `PY_CONSTRUCTOR` / `PY_SLOT` / `PY_SIGNAL` / `PY_BEGIN_ENUM` / `PY_CONST` macro family in `PythonRegister.h`, collected by `PythonService` at startup. `PY_REGISTRATION_PRIORITY` orders registrations: base classes must be registered before the types deriving from them (nappython's core bindings use priority 0, modules the default 1000).
 
 ## Signals pattern
 
@@ -180,6 +214,8 @@ A `PythonScriptComponent` entry looks the same but carries `"ScriptPath": "myscr
 5. **Script isolation.** Each PythonScript resource has its own namespace: module-level names in one script are invisible to another. Share state through resources, components or signals, not through imports.
 
 6. **Hot reload name recycling.** After a failed init the instance global is released; a new instance may live under `<name>_1`. Do not depend on the exact global name in scripts.
+
+7. **`getService` takes the RTTI type name, not an `mID`.** `Core.getService("nap::HostInfoService")` — an instance `mID` or a bare type name like `"HostInfoService"` finds nothing, and so does a service that is not registered with the core: the call returns `None`. A registered service whose type is not bound with the `PY_*` macros comes back as a bare `nap.Service` object without members (pybind11 falls back to the static base type), so its methods raise `AttributeError`. Guard against `None` and cache the lookup in `init()`.
 
 ## Style
 
